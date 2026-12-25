@@ -1,25 +1,37 @@
 const Task = require('../models/Task');
 
+const MAX_TAREAS = 200;
+
+const fallo = (res, error) => {
+  if (['ValidationError', 'CastError'].includes(error?.name)) {
+    return res.status(400).json({ message: 'Invalid data' });
+  }
+  console.error(error); // el detalle, solo en el registro del servidor
+  return res.status(500).json({ message: 'Something went wrong' });
+};
+
 const getTasks = async (req, res) => {
   try {
     const tasks = await Task.find();
 
     res.json(tasks);
   } catch (error) {
-    res.status(500).json({
-      message: error.message
-    });
+    fallo(res, error);
   }
 };
 
 const createTask = async (req, res) => {
   try {
-    const { title } = req.body;
+    const { title } = req.body || {};
 
-    if (!title) {
+    if (typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({
         message: 'Task title is required'
       });
+    }
+
+    if ((await Task.countDocuments()) >= MAX_TAREAS) {
+      return res.status(409).json({ message: 'Demo is full: delete a task first' });
     }
 
     const task = await Task.create({
@@ -28,9 +40,7 @@ const createTask = async (req, res) => {
 
     res.status(201).json(task);
   } catch (error) {
-    res.status(500).json({
-      message: error.message
-    });
+    fallo(res, error);
   }
 };
 
@@ -46,7 +56,8 @@ const updateTask = async (req, res) => {
 
     const updatedTask = await Task.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      // Solo estos campos; lo demás se ignora.
+      Object.fromEntries(['title', 'completed'].filter((k) => req.body?.[k] !== undefined).map((k) => [k, req.body[k]])),
       {
         new: true,
         runValidators: true
@@ -55,9 +66,7 @@ const updateTask = async (req, res) => {
 
     res.json(updatedTask);
   } catch (error) {
-    res.status(500).json({
-      message: error.message
-    });
+    fallo(res, error);
   }
 };
 
@@ -77,9 +86,7 @@ const deleteTask = async (req, res) => {
       message: 'Task deleted successfully'
     });
   } catch (error) {
-    res.status(500).json({
-      message: error.message
-    });
+    fallo(res, error);
   }
 };
 
